@@ -1211,6 +1211,9 @@ async function detectLanguages(root: string): Promise<string[]> {
   if (!languages.includes("cuda") && (await containsCudaFile(root))) {
     languages.push("cuda");
   }
+  if (!languages.includes("terraform") && (await containsFileWithExtension(root, ".tf", 6))) {
+    languages.push("terraform");
+  }
   if (!languages.includes("php") && (await containsReviewablePhpFile(root))) {
     languages.push("php");
   }

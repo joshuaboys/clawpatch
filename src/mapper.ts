@@ -31,6 +31,7 @@ import {
   walkByPolicy,
 } from "./mappers/shared.js";
 import { swiftSeeds } from "./mappers/swift.js";
+import { terraformSeeds } from "./mappers/terraform.js";
 import { turboTaskGraph } from "./mappers/turbo.js";
 import { FeatureMapper, FeatureSeed, MapperContext } from "./mappers/types.js";
 import { FeatureRecord, ProjectRecord } from "./types.js";
@@ -71,6 +72,7 @@ const featureMappers: FeatureMapper[] = [
   { name: "gradle", map: gradleSeeds },
   { name: "maven", map: mavenSeeds },
   { name: "laravel", map: laravelSeeds },
+  { name: "terraform", map: terraformSeeds },
   { name: "config", map: configSeeds },
 ];
 
