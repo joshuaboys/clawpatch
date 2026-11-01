@@ -70,8 +70,8 @@ const namedImportRe = /import\s+\{([^}]+)\}\s+from\s+["']([^"']+)["']/gu;
 const anyImportRe = /(?:import\s+["']([^"']+)["']|from\s+["']([^"']+)["'])/gu;
 const packageRootCandidates = ["", "frontend", "client", "web", "ui", "app", "apps", "packages"];
 const sourceRoots = ["src", "app"];
-const componentRoots = ["src/pages", "src/components"];
-const testRoots = ["src", "app", "test", "tests", "__tests__", "e2e"];
+const componentRoots = ["src/pages", "src/components", "components"];
+const testRoots = ["src", "app", "components", "test", "tests", "__tests__", "e2e"];
 const contextImportExtensions = new Set([
   ".css",
   ".js",

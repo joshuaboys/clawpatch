@@ -1511,4 +1511,253 @@ describe("mapFeatures", () => {
 
     expect(taskGraphSpy).toHaveBeenCalledTimes(2);
   });
+  it("owns top-level component, hook, and provider folders in Next apps", async () => {
+    const root = await fixtureRoot("clawpatch-next-toplevel-dirs-");
+    await writeFixture(
+      root,
+      "package.json",
+      JSON.stringify({ name: "root", private: true, workspaces: ["apps/*"] }, null, 2),
+    );
+    await writeFixture(
+      root,
+      "apps/web/package.json",
+      JSON.stringify(
+        {
+          name: "web",
+          scripts: { test: "vitest run" },
+          dependencies: { next: "16.0.0", react: "19.0.0" },
+        },
+        null,
+        2,
+      ),
+    );
+    await writeFixture(root, "apps/web/app/page.tsx", "export default function Page() {}\n");
+    await writeFixture(
+      root,
+      "apps/web/components/studies/StudyCard.tsx",
+      "export function StudyCard() { return null; }\n",
+    );
+    await writeFixture(
+      root,
+      "apps/web/components/studies/StudyCard.test.tsx",
+      "import './StudyCard';\n",
+    );
+    await writeFixture(root, "apps/web/hooks/use-study.ts", "export function useStudy() {}\n");
+    await writeFixture(
+      root,
+      "apps/web/providers/query-provider.tsx",
+      "export function QueryProvider() { return null; }\n",
+    );
+
+    const project = await detectProject(root);
+    const result = await mapFeatures(root, project, []);
+    const owned = result.features.flatMap((feature) => feature.ownedFiles.map((file) => file.path));
+
+    expect(owned).toContain("apps/web/components/studies/StudyCard.tsx");
+    expect(owned).toContain("apps/web/hooks/use-study.ts");
+    expect(owned).toContain("apps/web/providers/query-provider.tsx");
+    expect(owned).not.toContain("apps/web/components/studies/StudyCard.test.tsx");
+    const componentFeature = result.features.find(
+      (feature) =>
+        feature.source === "react-component" &&
+        feature.ownedFiles.some(
+          (file) => file.path === "apps/web/components/studies/StudyCard.tsx",
+        ),
+    );
+    expect(componentFeature?.tests.map((test) => test.path)).toEqual([
+      "apps/web/components/studies/StudyCard.test.tsx",
+    ]);
+  });
+
+  it("maps Hono OpenAPI createRoute declarations", async () => {
+    const root = await fixtureRoot("clawpatch-hono-openapi-");
+    await writeFixture(
+      root,
+      "package.json",
+      JSON.stringify(
+        {
+          name: "api-studies",
+          scripts: { test: "vitest run" },
+          dependencies: { "@hono/zod-openapi": "1.0.0" },
+        },
+        null,
+        2,
+      ),
+    );
+    await writeFixture(
+      root,
+      "src/routes/governance.ts",
+      [
+        "import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';",
+        "",
+        "// const ignored = createRoute({ method: 'get', path: '/commented' });",
+        "const getGovernanceRoute = createRoute({",
+        "  method: 'get',",
+        "  path: '/',",
+        "  tags: ['Studies'],",
+        "  responses: { 200: { description: 'ok' } },",
+        "});",
+        "",
+        "export const updateGovernanceRoute = createRoute({",
+        "  method: 'patch',",
+        "  path: '/{studyId}/governance',",
+        "  request: { params: z.object({ studyId: z.string() }) },",
+        "  responses: { 200: { description: 'ok' } },",
+        "});",
+        "",
+        "const dynamicRoute = createRoute({ method, path: buildPath() });",
+        "",
+        "export const governance = new OpenAPIHono();",
+        "governance.openapi(getGovernanceRoute, (c) => c.json({}));",
+        "governance.openapi(updateGovernanceRoute, (c) => c.json({}));",
+        "governance.get('/health', (c) => c.text('ok'));",
+      ].join("\n"),
+    );
+    await writeFixture(root, "src/routes/governance.test.ts", "import './governance';\n");
+
+    const project = await detectProject(root);
+    const result = await mapFeatures(root, project, []);
+    const routes = result.features.filter((feature) => feature.source === "hono-route");
+    const titles = routes.map((feature) => feature.title).toSorted();
+
+    expect(titles).toEqual([
+      "Hono route GET /",
+      "Hono route GET /health",
+      "Hono route PATCH /{studyId}/governance",
+    ]);
+    const patchRoute = routes.find((feature) => feature.title.startsWith("Hono route PATCH"));
+    expect(patchRoute?.entrypoints[0]?.symbol).toBe("updateGovernanceRoute");
+    expect(patchRoute?.trustBoundaries).toContain("auth");
+    expect(patchRoute?.tests.map((test) => test.path)).toEqual(["src/routes/governance.test.ts"]);
+  });
+
+  it("maps Cargo crates nested below a non-Rust repository root", async () => {
+    const root = await fixtureRoot("clawpatch-rust-nested-");
+    await writeFixture(root, "package.json", JSON.stringify({ name: "mono" }, null, 2));
+    await writeFixture(
+      root,
+      "apps/api-extract/Cargo.toml",
+      '[package]\nname = "pdf-extract-wasm"\n\n[lib]\ncrate-type = ["cdylib"]\n',
+    );
+    await writeFixture(root, "apps/api-extract/src/lib.rs", "pub fn extract() {}\n");
+    await writeFixture(root, "apps/api-extract/tests/extract.rs", "#[test]\nfn extracts() {}\n");
+    await writeFixture(root, "spikes/tool/Cargo.toml", '[package]\nname = "spike-tool"\n');
+    await writeFixture(root, "spikes/tool/src/main.rs", "fn main() {}\n");
+    await writeFixture(root, "spikes/workspace-only/Cargo.toml", "[workspace]\n");
+    await writeFixture(root, "node_modules/dep/Cargo.toml", '[package]\nname = "vendored"\n');
+    await writeFixture(root, "node_modules/dep/src/lib.rs", "pub fn vendored() {}\n");
+    await writeFixture(root, "fixtures/sample/Cargo.toml", '[package]\nname = "sample"\n');
+    await writeFixture(root, "fixtures/sample/src/lib.rs", "pub fn sample() {}\n");
+
+    const project = await detectProject(root);
+    const result = await mapFeatures(root, project, []);
+    const titles = result.features.map((feature) => feature.title);
+
+    expect(titles).toContain("Rust library pdf-extract-wasm");
+    expect(titles).toContain("Rust command spike-tool");
+    expect(titles).toContain("Rust integration test pdf-extract-wasm/extract");
+    expect(titles).not.toContain("Rust library vendored");
+    expect(titles).not.toContain("Rust library sample");
+    expect(
+      result.features.find((feature) => feature.title === "Rust library pdf-extract-wasm")?.tests,
+    ).toEqual([
+      {
+        path: "apps/api-extract/tests/extract.rs",
+        command: "cargo test --manifest-path apps/api-extract/Cargo.toml",
+      },
+    ]);
+  });
+
+  it("maps Flutter and Dart packages", async () => {
+    const root = await fixtureRoot("clawpatch-dart-map-");
+    await writeFixture(root, "package.json", JSON.stringify({ name: "mono" }, null, 2));
+    await writeFixture(
+      root,
+      "apps/engage/pubspec.yaml",
+      [
+        "name: engage",
+        "environment:",
+        "  sdk: '>=3.0.0 <4.0.0'",
+        "dependencies:",
+        "  flutter:",
+        "    sdk: flutter",
+        "flutter:",
+        "  uses-material-design: true",
+        "",
+      ].join("\n"),
+    );
+    await writeFixture(root, "apps/engage/lib/main.dart", "void main() {}\n");
+    await writeFixture(
+      root,
+      "apps/engage/lib/features/auth/token_exchange.dart",
+      "class TokenExchange {}\n",
+    );
+    await writeFixture(
+      root,
+      "apps/engage/lib/features/auth/token_exchange.g.dart",
+      "// GENERATED CODE\n",
+    );
+    await writeFixture(
+      root,
+      "apps/engage/lib/features/auth/session.freezed.dart",
+      "// GENERATED CODE\n",
+    );
+    await writeFixture(
+      root,
+      "apps/engage/test/features/auth/token_exchange_test.dart",
+      "void main() {}\n",
+    );
+    await writeFixture(root, "apps/engage/integration_test/app_test.dart", "void main() {}\n");
+    await writeFixture(root, "apps/engage/ios/Runner/AppDelegate.swift", "class AppDelegate {}\n");
+    await writeFixture(root, "apps/engage/ios/.symlinks/plugins/foo/pubspec.yaml", "name: foo\n");
+    await writeFixture(root, "apps/engage/.dart_tool/package_config.json", "{}\n");
+    await writeFixture(root, "tools/cli/pubspec.yaml", "name: dart_cli\n");
+    await writeFixture(root, "tools/cli/bin/migrate.dart", "void main() {}\n");
+
+    const project = await detectProject(root);
+    const result = await mapFeatures(root, project, []);
+    const titles = result.features.map((feature) => feature.title);
+    const owned = result.features.flatMap((feature) => feature.ownedFiles.map((file) => file.path));
+
+    expect(project.detected.languages).toContain("dart");
+    expect(titles).toContain("Flutter app engage");
+    expect(titles).toContain("Dart command migrate");
+    expect(titles).toContain("Dart source apps/engage/lib");
+    expect(titles).toContain("Dart test suite apps/engage/test");
+    expect(titles).toContain("Dart test suite apps/engage/integration_test");
+    expect(titles.some((title) => title.includes("foo"))).toBe(false);
+    expect(owned).toContain("apps/engage/lib/features/auth/token_exchange.dart");
+    expect(owned).not.toContain("apps/engage/lib/features/auth/token_exchange.g.dart");
+    expect(owned).not.toContain("apps/engage/lib/features/auth/session.freezed.dart");
+    const sourceFeature = result.features.find(
+      (feature) => feature.title === "Dart source apps/engage/lib",
+    );
+    expect(sourceFeature?.tests).toEqual([
+      {
+        path: "apps/engage/test/features/auth/token_exchange_test.dart",
+        command: "cd apps/engage && flutter test",
+      },
+    ]);
+    expect(
+      result.features.find((feature) => feature.title === "Dart command migrate")?.tags,
+    ).not.toContain("flutter");
+  });
+
+  it("detects root Dart package validation commands", async () => {
+    const root = await fixtureRoot("clawpatch-dart-root-");
+    await writeFixture(root, "pubspec.yaml", "name: pure_dart\n");
+    await writeFixture(root, "lib/pure_dart.dart", "int add(int a, int b) => a + b;\n");
+    await writeFixture(root, "test/pure_dart_test.dart", "void main() {}\n");
+
+    const project = await detectProject(root);
+
+    expect(project.detected.languages).toContain("dart");
+    expect(project.detected.packageManagers).toContain("pub");
+    expect(project.detected.commands).toEqual({
+      typecheck: "dart analyze",
+      lint: null,
+      format: "dart format --output=none --set-exit-if-changed .",
+      test: "dart test",
+    });
+  });
 });

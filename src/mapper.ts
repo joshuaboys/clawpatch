@@ -7,6 +7,7 @@ import {
 } from "./mapper-reconciliation.js";
 import { cCppSeeds, shouldSkipCOrCppPath } from "./mappers/c-cpp.js";
 import { configSeeds } from "./mappers/config.js";
+import { dartSeeds } from "./mappers/dart.js";
 import { dotnetSeeds, shouldSkipDotnetPath } from "./mappers/dotnet.js";
 import { elixirSeeds } from "./mappers/elixir.js";
 import { goSeeds } from "./mappers/go.js";
@@ -69,6 +70,7 @@ const featureMappers: FeatureMapper[] = [
   { name: "c-cpp", map: cCppSeeds },
   { name: "swift", map: swiftSeeds },
   { name: "apple", map: appleSeeds },
+  { name: "dart", map: dartSeeds },
   { name: "gradle", map: gradleSeeds },
   { name: "maven", map: mavenSeeds },
   { name: "laravel", map: laravelSeeds },

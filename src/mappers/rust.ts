@@ -7,9 +7,11 @@ import { partitionFileGroups } from "./grouping.js";
 import {
   isSafeDirectory,
   isSafeFile,
+  isSampleProjectPath,
   packageKind,
   packageTrustBoundaries,
   normalize,
+  shouldSkip,
   walk,
 } from "./shared.js";
 import { FeatureSeed, SeedFileRef } from "./types.js";
@@ -24,7 +26,7 @@ type RustTestRef = {
 
 export async function rustSeeds(root: string): Promise<FeatureSeed[]> {
   if (!(await pathExists(join(root, "Cargo.toml")))) {
-    return [];
+    return nestedCrateSeeds(root);
   }
   const packageName = await rustPackageName(root);
   const rootHasPackage = await hasCargoPackageManifest(root, "Cargo.toml");
@@ -73,59 +75,54 @@ export async function rustSeeds(root: string): Promise<FeatureSeed[]> {
     );
   }
   for (const member of await rustMemberDirs(root)) {
-    const memberDir = member.dir;
-    const memberFallback = memberDir.split("/").at(-1) ?? "crate";
-    const memberName = await rustPackageName(root, `${memberDir}/Cargo.toml`, memberFallback);
-    const memberMain = `${memberDir}/src/main.rs`;
-    const memberLib = `${memberDir}/src/lib.rs`;
-    const memberTests = await rustIntegrationTests(root, `${memberDir}/tests`, member.testCommand);
-    const memberFeatureTests = memberTests.slice(0, rustFeatureTestLimit);
-    if (await isSafeFile(root, join(root, memberMain))) {
-      const context = await rustCrateContextFiles(
-        root,
-        `${memberDir}/Cargo.toml`,
-        memberMain,
-        false,
-      );
-      seeds.push(
-        rustCommandSeed(memberMain, memberName, member.testCommand, memberFeatureTests, context),
-      );
-    }
-    if (await isSafeFile(root, join(root, memberLib))) {
-      const context = await rustCrateContextFiles(root, `${memberDir}/Cargo.toml`, memberLib, true);
-      seeds.push(
-        rustLibrarySeed(memberLib, memberName, member.testCommand, memberFeatureTests, context),
-      );
-    }
-    for (const file of (await walk(root, [`${memberDir}/src/bin`])).filter(isRustBinFile)) {
-      const context = await rustCrateContextFiles(root, `${memberDir}/Cargo.toml`, file, false);
-      seeds.push(
-        rustCommandSeed(
-          file,
-          rustBinCommand(file),
-          member.testCommand,
-          memberFeatureTests,
-          context,
-        ),
-      );
-    }
-    for (const test of memberTests) {
-      const name = test.path.split("/").at(-1)?.replace(/\.rs$/u, "") ?? "integration";
-      seeds.push(
-        rustIntegrationTestSeed(test.path, `${memberName}/${name}`, member.testCommand, [
-          { path: `${memberDir}/Cargo.toml`, reason: "cargo package manifest" },
-        ]),
-      );
-    }
+    seeds.push(...(await rustMemberSeeds(root, member)));
+  }
+  return seeds;
+}
+
+async function rustMemberSeeds(root: string, member: RustMemberDir): Promise<FeatureSeed[]> {
+  const seeds: FeatureSeed[] = [];
+  const memberDir = member.dir;
+  const memberFallback = memberDir.split("/").at(-1) ?? "crate";
+  const memberName = await rustPackageName(root, `${memberDir}/Cargo.toml`, memberFallback);
+  const memberMain = `${memberDir}/src/main.rs`;
+  const memberLib = `${memberDir}/src/lib.rs`;
+  const memberTests = await rustIntegrationTests(root, `${memberDir}/tests`, member.testCommand);
+  const memberFeatureTests = memberTests.slice(0, rustFeatureTestLimit);
+  if (await isSafeFile(root, join(root, memberMain))) {
+    const context = await rustCrateContextFiles(root, `${memberDir}/Cargo.toml`, memberMain, false);
     seeds.push(
-      ...(await rustSourceGroupSeeds(root, {
-        sourceRoot: `${memberDir}/src`,
-        packageName: memberName,
-        manifestPath: `${memberDir}/Cargo.toml`,
-        testCommand: member.testCommand,
-      })),
+      rustCommandSeed(memberMain, memberName, member.testCommand, memberFeatureTests, context),
     );
   }
+  if (await isSafeFile(root, join(root, memberLib))) {
+    const context = await rustCrateContextFiles(root, `${memberDir}/Cargo.toml`, memberLib, true);
+    seeds.push(
+      rustLibrarySeed(memberLib, memberName, member.testCommand, memberFeatureTests, context),
+    );
+  }
+  for (const file of (await walk(root, [`${memberDir}/src/bin`])).filter(isRustBinFile)) {
+    const context = await rustCrateContextFiles(root, `${memberDir}/Cargo.toml`, file, false);
+    seeds.push(
+      rustCommandSeed(file, rustBinCommand(file), member.testCommand, memberFeatureTests, context),
+    );
+  }
+  for (const test of memberTests) {
+    const name = test.path.split("/").at(-1)?.replace(/\.rs$/u, "") ?? "integration";
+    seeds.push(
+      rustIntegrationTestSeed(test.path, `${memberName}/${name}`, member.testCommand, [
+        { path: `${memberDir}/Cargo.toml`, reason: "cargo package manifest" },
+      ]),
+    );
+  }
+  seeds.push(
+    ...(await rustSourceGroupSeeds(root, {
+      sourceRoot: `${memberDir}/src`,
+      packageName: memberName,
+      manifestPath: `${memberDir}/Cargo.toml`,
+      testCommand: member.testCommand,
+    })),
+  );
   return seeds;
 }
 
@@ -213,6 +210,53 @@ type RustMemberDir = {
   dir: string;
   testCommand: string | null;
 };
+
+const nestedCrateDiscoveryDepth = 5;
+
+async function nestedCrateSeeds(root: string): Promise<FeatureSeed[]> {
+  const seeds: FeatureSeed[] = [];
+  for (const dir of await nestedCrateDirs(root)) {
+    seeds.push(
+      ...(await rustMemberSeeds(root, {
+        dir,
+        testCommand: `cargo test --manifest-path ${shellQuotePath(`${dir}/Cargo.toml`)}`,
+      })),
+    );
+  }
+  return seeds;
+}
+
+async function nestedCrateDirs(root: string): Promise<string[]> {
+  const dirs: string[] = [];
+  await nestedCrateDirsInto(root, "", nestedCrateDiscoveryDepth, dirs);
+  return dirs.toSorted((left, right) => left.localeCompare(right));
+}
+
+async function nestedCrateDirsInto(
+  root: string,
+  dir: string,
+  remainingDepth: number,
+  dirs: string[],
+): Promise<void> {
+  if (remainingDepth < 0) {
+    return;
+  }
+  const full = dir.length === 0 ? root : join(root, dir);
+  const entries = await readdir(full, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink() || entry.name.startsWith(".")) {
+      continue;
+    }
+    const child = dir.length === 0 ? entry.name : `${dir}/${entry.name}`;
+    if (shouldSkip(child) || isSampleProjectPath(child)) {
+      continue;
+    }
+    if (await isRustPackageDir(root, child)) {
+      dirs.push(child);
+    }
+    await nestedCrateDirsInto(root, child, remainingDepth - 1, dirs);
+  }
+}
 
 async function rustMemberDirs(root: string): Promise<RustMemberDir[]> {
   const dirs = new Map<string, RustMemberDir>();

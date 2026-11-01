@@ -37,13 +37,15 @@ Supported deterministic mappers today:
 - Nx project metadata from `project.json`, including project names, source roots, project types, and target names
 - Turborepo `turbo.json` metadata for workspace-aware validation commands and feature context
 - bounded Node/TypeScript source groups under `src/`, `lib/`, `app/`,
-  `pages/`, `scripts/`, `server/`, and `api/`, with oversized flat
-  directories split by repeated filename families
+  `pages/`, `scripts/`, `server/`, and `api/`, plus top-level frontend folders
+  such as `components/`, `hooks/`, `providers/`, `features/`, `services/`, and
+  `i18n/`, with oversized flat directories split by repeated filename families
 - React Router `<Route path element>` declarations and React components in
   root or nested frontend packages such as `frontend/`, `client/`, `web/`,
   workspaces, and packages under `apps/` or `packages/`
 - Express, Fastify, and Hono string-literal route declarations in root or
-  workspace Node packages
+  workspace Node packages, plus `@hono/zod-openapi` `createRoute({ method, path })`
+  declarations and `OpenAPIHono` instances
 - Next.js `app/` and `pages/` routes at the repo root or inside discovered monorepo projects
 - Go `cmd/*/main.go`
 - Go `internal/*` packages
@@ -55,7 +57,12 @@ Supported deterministic mappers today:
   Rails configs, routes, views, assets, and database files
 - Rust Cargo commands, libraries, workspace crates, integration tests, and
   bounded source groups under each package `src/` (entrypoint `lib.rs` /
-  `main.rs` / bin files stay on command and library features)
+  `main.rs` / bin files stay on command and library features),
+  including standalone crates nested below a non-Rust repository root
+- Dart and Flutter packages from `pubspec.yaml` at the root or nested in a
+  monorepo, including Flutter app entrypoints, `bin/` commands, bounded `lib/`
+  source groups, and `test/`, `integration_test/`, and `test_driver/` suites;
+  generated `.g.dart`, `.freezed.dart`, and `generated/` sources are skipped
 - C/C++/CUDA standalone `main()` files, CMake targets, autotools targets, and
   bounded loose source groups
 - C#/.NET projects from `.sln`, `.slnx`, `.csproj`, `.fsproj`, and `.vbproj`,
@@ -139,8 +146,8 @@ Turbo when validation commands run.
 React mapping discovers packages with a React dependency, including common
 nested frontend directories. It maps React Router route declarations to the
 component they render when the component can be resolved from a local import or
-lazy import, and also maps page/component files under `src/pages` and
-`src/components` as UI-flow slices.
+lazy import, and also maps page/component files under `src/pages`,
+`src/components`, and top-level `components/` as UI-flow slices.
 Native app mappers use the same bounded grouping model. SwiftPM packages can be
 discovered below the repo root, Apple projects are grouped by Swift source area,
 Gradle modules are grouped from `src/main`, `src/test`, and `src/androidTest`,
@@ -196,7 +203,11 @@ Known gaps:
 
 - Express/Fastify/Hono route mapping is conservative and does not infer
   prefixes from cross-file router mounts such as `app.use("/api", router)`,
-  `fastify.register(..., { prefix })`, or `app.route("/api", subApp)`
+  `fastify.register(..., { prefix })`, or `app.route("/api", subApp)`; Hono
+  OpenAPI routes therefore report the path declared in `createRoute`, not the
+  mounted path
+- Dart mapping reads `pubspec.yaml` with line patterns rather than a YAML
+  parser and does not resolve Dart import graphs
 - Laravel route parsing is convention-based and does not execute Laravel route
   discovery; literal fluent and array-style group prefixes are supported, while
   dynamic prefixes remain unresolved

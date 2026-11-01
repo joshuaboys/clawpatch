@@ -2,6 +2,11 @@
 
 ## 0.8.5 - Unreleased
 
+- Added a Dart and Flutter mapper for root and nested `pubspec.yaml` packages, with Flutter app entrypoints, `bin/` commands, bounded `lib/` source groups, test suites, generated-source skipping, and Dart language and validation command detection.
+- Added Hono OpenAPI route mapping for `@hono/zod-openapi` `createRoute({ method, path })` declarations and `OpenAPIHono` instances.
+- Added Node source groups for top-level frontend folders such as `components/`, `hooks/`, and `providers/`, and React component slices plus test discovery for top-level `components/`.
+- Added Rust mapping for standalone Cargo crates nested below a repository root that has no root `Cargo.toml`.
+
 - Refresh Oxfmt and Oxlint within the 48-hour dependency policy while preserving Node 22 support. Thanks @dependabot! #253
 
 - Keep full weekly CodeQL analysis without duplicate main-push scans, isolate scheduled and manual runs, and scan PRs that change checkout attributes.

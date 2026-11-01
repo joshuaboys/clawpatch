@@ -73,6 +73,10 @@ const routeMethodPattern = new RegExp(
 );
 const routeChainPattern =
   /(^|[^A-Za-z0-9_$])([A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*)\s*\.\s*route\s*\(/gu;
+const honoOpenApiPackage = "@hono/zod-openapi";
+const createRoutePattern = /(^|[^A-Za-z0-9_$.])createRoute\s*\(/gu;
+const routeDeclarationTailPattern =
+  /\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*:\s*[^=;]+?)?\s*=\s*$/u;
 
 export async function nodeRouteSeeds(root: string, context: MapperContext): Promise<FeatureSeed[]> {
   const projects = await context.nodeProjects();
@@ -97,8 +101,10 @@ function serverFrameworks(project: NodeProjectInfo | null): ServerFramework[] {
   if (project === null) {
     return [];
   }
-  return (["express", "fastify", "hono"] as const).filter((framework) =>
-    packageHasDependency(project.packageJson, framework),
+  return (["express", "fastify", "hono"] as const).filter(
+    (framework) =>
+      packageHasDependency(project.packageJson, framework) ||
+      (framework === "hono" && packageHasDependency(project.packageJson, honoOpenApiPackage)),
   );
 }
 
@@ -164,7 +170,8 @@ function parseServerRoutes(
     const targets = routeTargetNames(source, framework);
     const scopedFastifyRoutes =
       framework === "fastify" ? fastifyScopedCallbackRoutes(source, filePath) : [];
-    if (targets.size === 0 && scopedFastifyRoutes.length === 0) {
+    const openApiRoutes = framework === "hono" ? honoOpenApiRoutes(source, filePath) : [];
+    if (targets.size === 0 && scopedFastifyRoutes.length === 0 && openApiRoutes.length === 0) {
       continue;
     }
     const prefixes = mountedRouteTargetPrefixes(source, framework, targets);
@@ -174,6 +181,8 @@ function parseServerRoutes(
     } else if (framework === "fastify") {
       routes.push(...fastifyRouteObjects(source, filePath, targets));
       routes.push(...scopedFastifyRoutes);
+    } else {
+      routes.push(...openApiRoutes);
     }
   }
   return uniqueRoutes(routes);
@@ -266,6 +275,47 @@ function fastifyRouteObjects(
         symbol,
       });
     }
+  }
+  return routes;
+}
+
+function honoOpenApiRoutes(source: string, filePath: string): ServerRoute[] {
+  if (!source.includes(honoOpenApiPackage)) {
+    return [];
+  }
+  const routes: ServerRoute[] = [];
+  createRoutePattern.lastIndex = 0;
+  for (const match of source.matchAll(createRoutePattern)) {
+    const matchIndex = match.index ?? 0;
+    const callIndex = matchIndex + (match[1]?.length ?? 0);
+    if (isInsideCommentOrString(source, callIndex)) {
+      continue;
+    }
+    const openParenIndex = matchIndex + match[0].lastIndexOf("(");
+    const objectStart = skipWhitespaceAndComments(source, openParenIndex + 1);
+    if (source[objectStart] !== "{") {
+      continue;
+    }
+    const objectEnd = endOfObject(source, objectStart + 1);
+    if (objectEnd === null) {
+      continue;
+    }
+    const routeObject = source.slice(objectStart, objectEnd);
+    const method = readStringProperty(routeObject, "method");
+    const routePath = readStringProperty(routeObject, "path");
+    if (method === null || routePath === null || !isRoutePath(routePath)) {
+      continue;
+    }
+    const declaration = routeDeclarationTailPattern.exec(
+      source.slice(Math.max(0, callIndex - 200), callIndex),
+    );
+    routes.push({
+      framework: "hono",
+      filePath,
+      method: method.toUpperCase(),
+      routePath,
+      symbol: normalizeHandlerSymbol(declaration?.[1] ?? null),
+    });
   }
   return routes;
 }
@@ -665,7 +715,10 @@ function routeTargetNames(source: string, framework: ServerFramework): Set<strin
     ]);
   }
   return declaredTargetNames(source, [
-    new RegExp(`${declarationPrefix}(?:new\\s+)?Hono${genericArguments}\\s*\\(`, "gu"),
+    new RegExp(
+      `${declarationPrefix}(?:new\\s+)?(?:OpenAPIHono|Hono)${genericArguments}\\s*\\(`,
+      "gu",
+    ),
   ]);
 }
 

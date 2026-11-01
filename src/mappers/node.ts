@@ -43,7 +43,28 @@ type SourceGroupOptions = {
   includeFile?: (path: string) => boolean;
 };
 
-const sourceDirectories = ["src", "lib", "app", "pages", "scripts", "server", "api"] as const;
+const sourceDirectories = [
+  "src",
+  "lib",
+  "app",
+  "pages",
+  "scripts",
+  "server",
+  "api",
+  "components",
+  "hooks",
+  "providers",
+  "context",
+  "contexts",
+  "features",
+  "modules",
+  "services",
+  "stores",
+  "store",
+  "utils",
+  "i18n",
+  "content",
+] as const;
 const testDirectories = ["test", "tests", "__tests__"] as const;
 const sourceGroupMaxOwnedFiles = 12;
 const sourceGroupMaxTests = 8;

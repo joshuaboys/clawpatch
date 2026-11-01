@@ -229,6 +229,9 @@ async function languageDefaultCommands(
       test: (await hasSwiftTests(root)) ? "swift test" : null,
     };
   }
+  if (languages.includes("dart") && (await pathExists(join(root, "pubspec.yaml")))) {
+    return dartDefaultCommands(root);
+  }
   if (languages.includes("python")) {
     return pythonDefaultCommands(root);
   }
@@ -320,6 +323,7 @@ async function detectPackageManagers(root: string): Promise<string[]> {
   const nativeChecks: Array<[string, string]> = [
     ["cargo", "Cargo.toml"],
     ["swiftpm", "Package.swift"],
+    ["pub", "pubspec.yaml"],
   ];
   for (const [name, file] of nativeChecks) {
     if (await pathExists(join(root, file))) {
@@ -418,6 +422,19 @@ async function gradleDefaultCommands(root: string): Promise<ProjectCommands> {
     lint: null,
     format: null,
     test: `${runner} test`,
+  };
+}
+
+async function dartDefaultCommands(root: string): Promise<ProjectCommands> {
+  const pubspec = await readFile(join(root, "pubspec.yaml"), "utf8").catch(() => "");
+  const flutter =
+    /^\s+sdk:\s*["']?flutter["']?\s*$/mu.test(pubspec) || /^flutter:\s*$/mu.test(pubspec);
+  const tool = flutter ? "flutter" : "dart";
+  return {
+    typecheck: `${tool} analyze`,
+    lint: null,
+    format: "dart format --output=none --set-exit-if-changed .",
+    test: (await pathExists(join(root, "test"))) ? `${tool} test` : null,
   };
 }
 
@@ -1160,6 +1177,7 @@ async function detectLanguages(root: string): Promise<string[]> {
     ["go", "go.mod"],
     ["rust", "Cargo.toml"],
     ["swift", "Package.swift"],
+    ["dart", "pubspec.yaml"],
     ["python", "pyproject.toml"],
     ["python", "setup.py"],
     ["python", "setup.cfg"],
@@ -1201,6 +1219,13 @@ async function detectLanguages(root: string): Promise<string[]> {
       (await containsFileWithExtension(root, ".kts", 5)))
   ) {
     languages.push("kotlin");
+  }
+  if (
+    !languages.includes("dart") &&
+    ((await containsFileNamed(root, "pubspec.yaml", 5)) ||
+      (await containsFileWithExtension(root, ".dart", 5)))
+  ) {
+    languages.push("dart");
   }
   if (!languages.includes("c") && (await containsCFile(root))) {
     languages.push("c");
