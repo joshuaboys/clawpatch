@@ -31,6 +31,7 @@ import {
   shouldSkip,
   walkByPolicy,
 } from "./mappers/shared.js";
+import { sqlMigrationSeeds } from "./mappers/sql-migrations.js";
 import { swiftSeeds } from "./mappers/swift.js";
 import { terraformSeeds } from "./mappers/terraform.js";
 import { turboTaskGraph } from "./mappers/turbo.js";
@@ -75,6 +76,7 @@ const featureMappers: FeatureMapper[] = [
   { name: "maven", map: mavenSeeds },
   { name: "laravel", map: laravelSeeds },
   { name: "terraform", map: terraformSeeds },
+  { name: "sql-migrations", map: sqlMigrationSeeds },
   { name: "config", map: configSeeds },
 ];
 

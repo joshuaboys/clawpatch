@@ -83,6 +83,13 @@ Supported deterministic mappers today:
   `workflow-templates/` folders
 - shell and PowerShell scripts under `scripts/`, `bin/`, `.github/actions/`, and
   the repository root
+- SQL migrations in `migrations/` or `migrate/` folders, Flyway `V1__name.sql`
+  files, and Drizzle `drizzle/0001_name.sql` files, one feature per migration, with
+  a neighbouring `schema.sql` or `structure.sql` as its own feature; each migration
+  gets that schema, its runner, up to three earlier migrations on the same tables,
+  up to six files that query those tables, and tests that name it as context
+- Terraform modules, with templates, `.tftest.hcl` tests, variable values, and
+  local module interfaces
 
 The default mapper does not call a model. It uses repo conventions and cheap
 filesystem walks, skips symlinked directories, and excludes common generated
@@ -216,6 +223,9 @@ Known gaps:
 - Laravel route parsing is convention-based and does not execute Laravel route
   discovery; literal fluent and array-style group prefixes are supported, while
   dynamic prefixes remain unresolved
+- SQL migration mapping reads table names with patterns rather than a SQL parser,
+  so dynamic SQL and tables named only in function bodies can be missed; tests that
+  name more than three migrations are treated as shared harnesses and not linked
 - C#/.NET mapping does not evaluate MSBuild conditions, imported props/targets,
   or runtime route conventions
 - import context is bounded and mapper-specific, rather than a complete dependency graph

@@ -2,6 +2,8 @@
 
 ## 0.8.5 - Unreleased
 
+- Added a SQL migration mapper with one feature per migration, schema snapshots, destructive-statement tags, database, permission, auth, and secret trust boundaries, and bounded context from earlier migrations and the code that queries the same tables.
+- Added a Terraform mapper for modules, root configurations, and examples.
 - Added config mapping for composite GitHub actions, repository-root scripts and action definitions, PowerShell scripts, and shipped GitHub Actions workflow templates.
 - Added a Dart and Flutter mapper for root and nested `pubspec.yaml` packages, with Flutter app entrypoints, `bin/` commands, bounded `lib/` source groups, test suites, generated-source skipping, and Dart language and validation command detection.
 - Added Hono OpenAPI route mapping for `@hono/zod-openapi` `createRoute({ method, path })` declarations and `OpenAPIHono` instances.
