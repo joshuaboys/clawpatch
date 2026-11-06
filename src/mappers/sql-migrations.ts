@@ -1,7 +1,14 @@
 import { readFile, stat } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { TrustBoundary } from "../types.js";
-import { isSampleProjectPath, shouldSkip, walk } from "./shared.js";
+import {
+  foreignDirectoryPattern,
+  isSampleProjectPath,
+  shouldSkip,
+  sourceCodePathPattern,
+  testPathPattern,
+  walk,
+} from "./shared.js";
 import { FeatureSeed, SeedFileRef, SeedTestRef } from "./types.js";
 
 const maxPriorMigrations = 3;
@@ -31,12 +38,7 @@ const manifestNames = [
 ];
 const schemaNames = new Set(["schema.sql", "structure.sql"]);
 const runnerNamePattern = /^(?:migrate|migrator|migrations?|run-migrations)\.[a-z]+$/u;
-const codePattern = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|php|java|kt|cs|ex|exs)$/u;
-const testPattern =
-  /(?:\.(?:test|spec)\.[a-z]+$|_test\.[a-z]+$|(?:^|\/)(?:tests?|__tests__|spec)\/)/u;
 
-// Vendored and agent-tooling copies are not this project's code or schema history.
-const foreignDirectoryPattern = /(?:^|\/)(?:vendor|third_party|\.claude|\.agents)(?:\/|$)/u;
 // Migrations under test directories are test data, though the tests themselves are still linked.
 const testDataDirectoryPattern = /(?:^|\/)(?:__tests__|tests?|spec|examples?)(?:\/|$)/u;
 
@@ -220,7 +222,7 @@ function setContext(dir: string, files: string[]): SetContext {
     schema: inCandidateDir.find((file) => schemaNames.has(posix.basename(file))) ?? null,
     runner:
       inCandidateDir.find(
-        (file) => codePattern.test(file) && runnerNamePattern.test(posix.basename(file)),
+        (file) => sourceCodePathPattern.test(file) && runnerNamePattern.test(posix.basename(file)),
       ) ?? null,
   };
 }
@@ -377,7 +379,7 @@ class CodeIndex {
   private async readScope(scope: string): Promise<ScannedFile[]> {
     const prefix = scope === "" ? "" : `${scope}/`;
     const paths = this.files
-      .filter((file) => file.startsWith(prefix) && codePattern.test(file))
+      .filter((file) => file.startsWith(prefix) && sourceCodePathPattern.test(file))
       .toSorted((left, right) => naturalOrder.compare(left, right))
       .slice(0, maxScannedFiles);
     const scanned: ScannedFile[] = [];
@@ -389,7 +391,7 @@ class CodeIndex {
       const contents = await readFile(join(this.root, path), "utf8").catch(() => "");
       scanned.push({
         path,
-        isTest: testPattern.test(path),
+        isTest: testPathPattern.test(path),
         contents,
         tables: codeTables(contents),
       });

@@ -348,6 +348,12 @@ export function shouldSkip(path: string): boolean {
   );
 }
 
+// Vendored and agent-tooling copies are not this project's own code or data.
+export const foreignDirectoryPattern = /(?:^|\/)(?:vendor|third_party|\.claude|\.agents)(?:\/|$)/u;
+export const sourceCodePathPattern = /\.(?:[cm]?[jt]sx?|py|go|rs|rb|php|java|kt|cs|ex|exs)$/u;
+export const testPathPattern =
+  /(?:\.(?:test|spec)\.[a-z]+$|_test\.[a-z]+$|(?:^|\/)(?:tests?|__tests__|spec)\/)/u;
+
 export function isSampleProjectPath(path: string): boolean {
   return /(^|\/)(fixtures|__fixtures__|testdata)(\/|$)/u.test(path);
 }

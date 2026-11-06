@@ -88,6 +88,11 @@ Supported deterministic mappers today:
   a neighbouring `schema.sql` or `structure.sql` as its own feature; each migration
   gets that schema, its runner, up to three earlier migrations on the same tables,
   up to six files that query those tables, and tests that name it as context
+- Rego policies, one feature per non-test `.rego` file, with `_test.rego` files and
+  an `opa test` command; each policy gets its `pack.yaml` or OPA `.manifest`, sibling
+  input and data files, imported local packages, and up to three non-test source
+  files that name it, such as a Rust `include_str!`; pack manifests get their own
+  feature, and files under `fixtures/` or `testdata/` are skipped
 - Terraform modules, with templates, `.tftest.hcl` tests, variable values, and
   local module interfaces
 

@@ -22,6 +22,7 @@ import { pythonSeeds } from "./mappers/python.js";
 import { reactSeeds } from "./mappers/react.js";
 import { createMapperContext } from "./mappers/context.js";
 import { discoverNodeProjects, hasFallbackNodeProjectSignal } from "./mappers/projects.js";
+import { regoSeeds } from "./mappers/rego.js";
 import { rubySeeds } from "./mappers/ruby.js";
 import { rustSeeds } from "./mappers/rust.js";
 import {
@@ -77,6 +78,7 @@ const featureMappers: FeatureMapper[] = [
   { name: "laravel", map: laravelSeeds },
   { name: "terraform", map: terraformSeeds },
   { name: "sql-migrations", map: sqlMigrationSeeds },
+  { name: "rego", map: regoSeeds },
   { name: "config", map: configSeeds },
 ];
 
