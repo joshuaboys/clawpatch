@@ -2,6 +2,7 @@
 
 ## 0.8.5 - Unreleased
 
+- Added config mapping for composite GitHub actions, repository-root scripts and action definitions, PowerShell scripts, and shipped GitHub Actions workflow templates.
 - Added a Dart and Flutter mapper for root and nested `pubspec.yaml` packages, with Flutter app entrypoints, `bin/` commands, bounded `lib/` source groups, test suites, generated-source skipping, and Dart language and validation command detection.
 - Added Hono OpenAPI route mapping for `@hono/zod-openapi` `createRoute({ method, path })` declarations and `OpenAPIHono` instances.
 - Added Node source groups for top-level frontend folders such as `components/`, `hooks/`, and `providers/`, and React component slices plus test discovery for top-level `components/`.

@@ -1,7 +1,7 @@
-import { open } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { open, readFile, readdir, stat } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { pathExists } from "../fs.js";
-import { shouldSkip, walk } from "./shared.js";
+import { isSampleProjectPath, shouldSkip, walk } from "./shared.js";
 import { FeatureSeed } from "./types.js";
 
 export async function configSeeds(root: string): Promise<FeatureSeed[]> {
@@ -48,34 +48,119 @@ export async function configSeeds(root: string): Promise<FeatureSeed[]> {
       });
     }
   }
-  const shellAndWorkflowFiles: string[] = [];
-  for (const file of await walk(root, [".github/workflows", "scripts", "bin"], shouldSkip)) {
-    if (await isShellOrWorkflowFile(root, file)) {
-      shellAndWorkflowFiles.push(file);
+  const automationFiles = new Map<string, FeatureSeed>();
+  const addAutomation = (seed: FeatureSeed): void => {
+    automationFiles.set(seed.entryPath, seed);
+  };
+  for (const file of await rootAutomationFiles(root)) {
+    addAutomation(automationSeed(file));
+  }
+  for (const file of await walk(root, automationDirectories, shouldSkip)) {
+    if (await isAutomationFile(root, file)) {
+      addAutomation(automationSeed(file));
     }
   }
-  shellAndWorkflowFiles.sort();
-  for (const file of shellAndWorkflowFiles) {
-    seeds.push({
-      title: `Shell/workflow config ${basename(file)}`,
-      summary: `Shell or workflow automation in ${file}, including command substitutions and machine-readable command output.`,
-      kind: "config",
-      source: "shell-workflow-heuristic",
-      confidence: "medium",
-      entryPath: file,
-      symbol: null,
-      route: null,
-      command: null,
-      tags: ["config", "shell", "workflow"],
-      trustBoundaries: ["process-exec", "filesystem", "network"],
-      skipNearbyTests: true,
-    });
+  for (const file of await workflowTemplateFiles(root)) {
+    addAutomation(automationSeed(file));
   }
-  return seeds;
+  return [
+    ...seeds,
+    ...[...automationFiles.values()].toSorted((left, right) =>
+      left.entryPath < right.entryPath ? -1 : 1,
+    ),
+  ];
 }
 
-async function isShellOrWorkflowFile(root: string, path: string): Promise<boolean> {
-  if (/\.(?:sh|bash)$/u.test(path)) {
+const automationDirectories = [".github/workflows", ".github/actions", "scripts", "bin"];
+const maxWorkflowTemplateBytes = 256_000;
+
+function automationSeed(file: string): FeatureSeed {
+  const base = {
+    kind: "config",
+    source: "shell-workflow-heuristic",
+    confidence: "medium",
+    entryPath: file,
+    symbol: null,
+    route: null,
+    command: null,
+    trustBoundaries: ["process-exec", "filesystem", "network"],
+    skipNearbyTests: true,
+  } satisfies Partial<FeatureSeed>;
+  if (isActionDefinition(file)) {
+    const name = file.includes("/") ? dirname(file) : file;
+    return {
+      ...base,
+      title: `GitHub action ${name}`,
+      summary: `GitHub action defined in ${file}, including its inputs and any shell steps that interpolate them.`,
+      tags: ["config", "workflow", "github-action"],
+    };
+  }
+  if (isWorkflowTemplatePath(file)) {
+    return {
+      ...base,
+      title: `Workflow template ${basename(file)}`,
+      summary: `GitHub Actions workflow template in ${file}, written into other repositories rather than run here.`,
+      tags: ["config", "workflow", "template"],
+    };
+  }
+  return {
+    ...base,
+    title: `Shell/workflow config ${basename(file)}`,
+    summary: `Shell or workflow automation in ${file}, including command substitutions and machine-readable command output.`,
+    tags: isPowerShellPath(file)
+      ? ["config", "shell", "powershell"]
+      : ["config", "shell", "workflow"],
+  };
+}
+
+async function rootAutomationFiles(root: string): Promise<string[]> {
+  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .filter((name) => isScriptPath(name) || isActionDefinition(name));
+}
+
+async function workflowTemplateFiles(root: string): Promise<string[]> {
+  const candidates = (
+    await walk(root, [""], (path) => shouldSkip(path) || isSampleProjectPath(path))
+  ).filter(isWorkflowTemplatePath);
+  const templates: string[] = [];
+  for (const file of candidates) {
+    if (await looksLikeWorkflow(join(root, file))) {
+      templates.push(file);
+    }
+  }
+  return templates;
+}
+
+async function looksLikeWorkflow(path: string): Promise<boolean> {
+  const info = await stat(path).catch(() => null);
+  if (info === null || info.size > maxWorkflowTemplateBytes) {
+    return false;
+  }
+  const contents = await readFile(path, "utf8").catch(() => "");
+  return /^["']?on["']?\s*:/mu.test(contents) && /^jobs\s*:/mu.test(contents);
+}
+
+function isScriptPath(path: string): boolean {
+  return /\.(?:sh|bash)$/u.test(path) || isPowerShellPath(path);
+}
+
+function isPowerShellPath(path: string): boolean {
+  return /\.(?:ps1|psm1)$/u.test(path);
+}
+
+function isActionDefinition(path: string): boolean {
+  return /^(?:\.github\/actions\/(?:.+\/)?)?action\.ya?ml$/u.test(path);
+}
+
+function isWorkflowTemplatePath(path: string): boolean {
+  return /(?:^|\/)(?:templates?|workflow-templates)\/[^/]+\.ya?ml$/u.test(path);
+}
+
+async function isAutomationFile(root: string, path: string): Promise<boolean> {
+  if (isScriptPath(path) || isActionDefinition(path)) {
     return true;
   }
   if (path.startsWith(".github/workflows/") && /\.(?:ya?ml)$/u.test(path)) {

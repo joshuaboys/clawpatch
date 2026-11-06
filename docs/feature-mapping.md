@@ -78,6 +78,11 @@ Supported deterministic mappers today:
   referenced by routes, form requests, Artisan commands, jobs, services, models,
   migrations, seeders, Composer scripts, and grouped PHP test suites
 - common config files
+- GitHub Actions workflows, composite actions (`.github/actions/**/action.yml` and
+  a root `action.yml`), and workflow templates in `templates/` or
+  `workflow-templates/` folders
+- shell and PowerShell scripts under `scripts/`, `bin/`, `.github/actions/`, and
+  the repository root
 
 The default mapper does not call a model. It uses repo conventions and cheap
 filesystem walks, skips symlinked directories, and excludes common generated
