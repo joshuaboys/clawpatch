@@ -2,6 +2,8 @@
 
 ## 0.8.5 - Unreleased
 
+- Added Rust mapping for Cargo build scripts and their declared modules, and for path dependencies inside the workspace directory, which Cargo treats as members whether listed or not.
+- Added Node mapping for request middleware (`middleware` and `proxy` files) at a package root.
 - Added a Rego mapper for policies, policy pack and OPA bundle manifests, and unmatched tests, with `opa test` commands, permission and input trust boundaries, and context from manifests, data files, imports, and the code that names each policy.
 - Added a SQL migration mapper with one feature per migration, schema snapshots, destructive-statement tags, database, permission, auth, and secret trust boundaries, and bounded context from earlier migrations and the code that queries the same tables.
 - Added a Terraform mapper for modules, root configurations, and examples.

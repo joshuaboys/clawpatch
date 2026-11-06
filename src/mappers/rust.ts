@@ -1,12 +1,13 @@
 import { stripLineComments } from "../source-comments.js";
 import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { pathExists } from "../fs.js";
 import { shellQuotePath } from "../shell.js";
 import { partitionFileGroups } from "./grouping.js";
 import {
   isSafeDirectory,
   isSafeFile,
+  foreignDirectoryPattern,
   isSampleProjectPath,
   packageKind,
   packageTrustBoundaries,
@@ -73,6 +74,14 @@ export async function rustSeeds(root: string): Promise<FeatureSeed[]> {
         testCommand: rustTestCommand,
       })),
     );
+    seeds.push(
+      ...(await rustBuildScriptSeeds(root, {
+        dir: "",
+        packageName,
+        manifestPath: "Cargo.toml",
+        testCommand: rustTestCommand,
+      })),
+    );
   }
   for (const member of await rustMemberDirs(root)) {
     seeds.push(...(await rustMemberSeeds(root, member)));
@@ -123,7 +132,101 @@ async function rustMemberSeeds(root: string, member: RustMemberDir): Promise<Fea
       testCommand: member.testCommand,
     })),
   );
+  seeds.push(
+    ...(await rustBuildScriptSeeds(root, {
+      dir: memberDir,
+      packageName: memberName,
+      manifestPath: `${memberDir}/Cargo.toml`,
+      testCommand: member.testCommand,
+    })),
+  );
   return seeds;
+}
+
+type RustBuildScriptOptions = {
+  dir: string;
+  packageName: string;
+  manifestPath: string;
+  testCommand: string | null;
+};
+
+async function rustBuildScriptSeeds(
+  root: string,
+  options: RustBuildScriptOptions,
+): Promise<FeatureSeed[]> {
+  const { dir, packageName, manifestPath, testCommand } = options;
+  const script = await rustBuildScriptPath(root, dir, manifestPath);
+  if (script === null || !(await isSafeFile(root, join(root, script)))) {
+    return [];
+  }
+  const source = stripLineComments(await readFile(join(root, script), "utf8"), "//");
+  // An empty main, as workspace-hack crates have, runs nothing and has nothing to review.
+  if (/^\s*fn\s+main\s*\(\s*\)\s*\{\s*\}\s*$/u.test(source)) {
+    return [];
+  }
+  return [
+    {
+      title: `Rust build script ${packageName}`,
+      summary: `Cargo build script at ${script}, which runs at compile time.`,
+      kind: "release",
+      source: "rust-build-script",
+      confidence: "high",
+      entryPath: script,
+      symbol: "main",
+      route: null,
+      command: null,
+      ownedFiles: [
+        { path: script, reason: "cargo build script" },
+        ...(await rustBuildSupportFiles(root, script, source)),
+      ],
+      contextFiles: await rustManifestContextFiles(root, manifestPath),
+      tags: ["rust", "build-script"],
+      trustBoundaries: ["filesystem", "process-exec"],
+      testCommand,
+      skipNearbyTests: true,
+    },
+  ];
+}
+
+async function rustBuildScriptPath(
+  root: string,
+  dir: string,
+  manifestPath: string,
+): Promise<string | null> {
+  const manifest = stripLineComments(await readFile(join(root, manifestPath), "utf8"), "#");
+  const packageSection = cargoSection(manifest, "package");
+  if (/^\s*build\s*=\s*false\b/mu.test(packageSection)) {
+    return null;
+  }
+  const script = cargoMemberPath(
+    posix.join(dir, cargoStringValue(packageSection, "build") ?? "build.rs"),
+  );
+  return isSafeMemberPath(script) ? script : null;
+}
+
+// Modules declared by a build script, including `#[path]` ones outside the crate's src/.
+async function rustBuildSupportFiles(
+  root: string,
+  script: string,
+  source: string,
+): Promise<SeedFileRef[]> {
+  const scriptDir = posix.dirname(script);
+  const refs: SeedFileRef[] = [];
+  const declarations = source.matchAll(
+    /(?:#\[path\s*=\s*"([^"]+)"\]\s*)?(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/gu,
+  );
+  for (const [, explicitPath, name] of declarations) {
+    const candidates =
+      explicitPath === undefined ? [`${name}.rs`, `${name}/mod.rs`] : [explicitPath];
+    for (const candidate of candidates) {
+      const path = cargoMemberPath(posix.join(scriptDir, candidate));
+      if (isSafeMemberPath(path) && (await isSafeFile(root, join(root, path)))) {
+        refs.push({ path, reason: `build script module ${name}` });
+        break;
+      }
+    }
+  }
+  return uniqueFileRefs(refs);
 }
 
 type RustSourceGroupOptions = {
@@ -272,10 +375,77 @@ async function rustMemberDirs(root: string): Promise<RustMemberDir[]> {
       });
     }
   }
+  if (workspace.declared) {
+    for (const member of await implicitMemberDirs(root, [...dirs.keys()], workspace.excluded)) {
+      dirs.set(member, { dir: member, testCommand: "cargo test --workspace" });
+    }
+  }
   return [...dirs.values()].toSorted((a, b) => a.dir.localeCompare(b.dir));
 }
 
+// Cargo makes every path dependency inside the workspace directory a member, listed or not.
+async function implicitMemberDirs(
+  root: string,
+  members: string[],
+  excluded: Set<string>,
+): Promise<string[]> {
+  const seen = new Set(members);
+  const found: string[] = [];
+  const queue = ["", ...members];
+  for (let dir = queue.shift(); dir !== undefined; dir = queue.shift()) {
+    const manifestPath = dir.length === 0 ? "Cargo.toml" : `${dir}/Cargo.toml`;
+    const manifest = stripLineComments(
+      await readFile(join(root, manifestPath), "utf8").catch(() => ""),
+      "#",
+    );
+    for (const value of cargoDependencyPaths(manifest)) {
+      const member = cargoMemberPath(posix.join(dir, value));
+      if (
+        seen.has(member) ||
+        excluded.has(member) ||
+        !isSafeMemberPath(member) ||
+        shouldSkip(member) ||
+        isSampleProjectPath(member) ||
+        foreignDirectoryPattern.test(member)
+      ) {
+        continue;
+      }
+      seen.add(member);
+      if (
+        (await isSafeDirectory(root, join(root, member))) &&
+        (await isRustPackageDir(root, member))
+      ) {
+        found.push(member);
+        queue.push(member);
+      }
+    }
+  }
+  return found;
+}
+
+function cargoDependencyPaths(manifest: string): string[] {
+  const paths: string[] = [];
+  let table = "";
+  for (const line of manifest.split("\n")) {
+    const header = /^\s*\[([^[\]]+)\]\s*$/u.exec(line);
+    if (header !== null) {
+      table = header[1] ?? "";
+      continue;
+    }
+    const value = /(?:^|\.)(?:dev-|build-)?dependencies$/u.test(table)
+      ? /^\s*[\w-]+(?:\s*=\s*\{[^}]*\b|\.)path\s*=\s*["']([^"']+)["']/u.exec(line)?.[1]
+      : /(?:^|\.)(?:dev-|build-)?dependencies\.[^.]+$/u.test(table)
+        ? /^\s*path\s*=\s*["']([^"']+)["']/u.exec(line)?.[1]
+        : undefined;
+    if (value !== undefined) {
+      paths.push(value);
+    }
+  }
+  return paths;
+}
+
 async function cargoWorkspace(root: string): Promise<{
+  declared: boolean;
   members: string[];
   membersDeclared: boolean;
   excluded: Set<string>;
@@ -301,7 +471,12 @@ async function cargoWorkspace(root: string): Promise<{
       dirs.push(member);
     }
   }
-  return { members: dirs, membersDeclared, excluded };
+  return {
+    declared: /^\s*\[workspace\]\s*$/mu.test(manifest),
+    members: dirs,
+    membersDeclared,
+    excluded,
+  };
 }
 
 function cargoSection(manifest: string, name: string): string {

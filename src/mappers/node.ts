@@ -5,6 +5,7 @@ import { pathExists } from "../fs.js";
 import { rubyDependencyNames, rubyGemspecPaths, stripRubyComments } from "../ruby.js";
 import { partitionFileGroups } from "./grouping.js";
 import {
+  isSafeFile,
   uniqueFileRefs,
   normalize,
   packageKind,
@@ -67,6 +68,8 @@ const sourceDirectories = [
 ] as const;
 const testDirectories = ["test", "tests", "__tests__"] as const;
 const sourceGroupMaxOwnedFiles = 12;
+const requestMiddlewareNames = ["middleware", "proxy"];
+const requestMiddlewareExtensions = ["ts", "mts", "js", "mjs"];
 const sourceGroupMaxTests = 8;
 const packageOverviewMaxContextFiles = 40;
 const semanticSourceSegments = [
@@ -108,6 +111,7 @@ export async function nodeSeeds(root: string, context: MapperContext): Promise<F
       seeds.push(...(await packageSeeds(root, info, taskGraph)));
     }
     seeds.push(...(await sourceGroupSeeds(root, info, taskGraph)));
+    seeds.push(...(await requestMiddlewareSeeds(root, info, taskGraph)));
   }
 
   return seeds;
@@ -359,6 +363,88 @@ async function sourceGroupSeeds(
   }
 
   return seeds;
+}
+
+// Middleware runs on every request, and frameworks and Vercel look for it at the package
+// root, which no source group covers. Under a source root, its source group owns it.
+async function requestMiddlewareSeeds(
+  root: string,
+  info: NodeProjectInfo,
+  taskGraph: WorkspaceTaskGraph,
+): Promise<FeatureSeed[]> {
+  const railsPackage = await isRailsPackage(root, info.root);
+  const sourceRoots = packageSourceRoots(info, railsPackage);
+  const testCommand = projectTargetCommand(info, "test", taskGraph);
+  const seeds: FeatureSeed[] = [];
+  for (const name of requestMiddlewareNames) {
+    for (const extension of requestMiddlewareExtensions) {
+      const path = packageRelativePath(info.root, `${name}.${extension}`);
+      if (
+        sourceRoots.some(
+          (sourceRoot) => sourceRoot === "." || pathMatchesPrefix(path, sourceRoot),
+        ) ||
+        !(await isSafeFile(root, join(root, path)))
+      ) {
+        continue;
+      }
+      const tests = await requestMiddlewareTests(root, info, name, testCommand ?? null);
+      seeds.push({
+        title: `Request middleware ${path}`,
+        summary: `Request middleware at ${path}, which runs before requests reach the app.`,
+        kind: "service",
+        source: "node-request-middleware",
+        confidence: "high",
+        entryPath: path,
+        symbol: null,
+        route: null,
+        command: null,
+        contextFiles: uniqueFileRefs([
+          ...(info.packageJsonPath === null
+            ? await projectContextFiles(root, info)
+            : [{ path: info.packageJsonPath, reason: "package manifest" }]),
+          ...(await existingFileRefs(root, [
+            {
+              path: packageRelativePath(info.root, "vercel.json"),
+              reason: "deployment configuration",
+            },
+          ])),
+          ...tests.map((test) => ({ path: test.path, reason: "associated test" })),
+        ]),
+        tests,
+        tags: [
+          "node",
+          "middleware",
+          ...projectTags(info),
+          ...(testCommand === null ? [suppressedTestCommandTag] : []),
+        ],
+        trustBoundaries: ["network", "user-input", "auth"],
+        ...(testCommand === undefined ? {} : { testCommand }),
+        skipNearbyTests: true,
+      });
+    }
+  }
+  return seeds;
+}
+
+async function requestMiddlewareTests(
+  root: string,
+  info: NodeProjectInfo,
+  name: string,
+  command: string | null,
+): Promise<SeedTestRef[]> {
+  const tests: SeedTestRef[] = [];
+  for (const dir of ["", "__tests__", "test", "tests"]) {
+    for (const kind of ["test", "spec"]) {
+      for (const extension of requestMiddlewareExtensions) {
+        const file = `${name}.${kind}.${extension}`;
+        const path = packageRelativePath(info.root, dir.length === 0 ? file : `${dir}/${file}`);
+        if (await isSafeFile(root, join(root, path))) {
+          tests.push({ path, command });
+        }
+      }
+    }
+  }
+  return tests;
 }
 
 async function packageOwnedMetadataFiles(root: string, info: PackageInfo): Promise<SeedFileRef[]> {

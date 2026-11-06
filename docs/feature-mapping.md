@@ -47,6 +47,8 @@ Supported deterministic mappers today:
   workspace Node packages, plus `@hono/zod-openapi` `createRoute({ method, path })`
   declarations and `OpenAPIHono` instances
 - Next.js `app/` and `pages/` routes at the repo root or inside discovered monorepo projects
+- Request middleware (`middleware` and `proxy` files) at a package root, which
+  frameworks and Vercel run on every request and no source group covers
 - Go `cmd/*/main.go`
 - Go `internal/*` packages
 - Python project metadata, console scripts, root app files, bounded source groups,
@@ -58,7 +60,9 @@ Supported deterministic mappers today:
 - Rust Cargo commands, libraries, workspace crates, integration tests, and
   bounded source groups under each package `src/` (entrypoint `lib.rs` /
   `main.rs` / bin files stay on command and library features),
-  including standalone crates nested below a non-Rust repository root
+  including standalone crates nested below a non-Rust repository root; Cargo
+  build scripts with the modules they declare, and path dependencies inside the
+  workspace directory, which Cargo treats as members whether listed or not
 - Dart and Flutter packages from `pubspec.yaml` at the root or nested in a
   monorepo, including Flutter app entrypoints, `bin/` commands, bounded `lib/`
   source groups, and `test/`, `integration_test/`, and `test_driver/` suites;
