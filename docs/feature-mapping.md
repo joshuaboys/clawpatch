@@ -99,6 +99,10 @@ Supported deterministic mappers today:
   feature, and files under `fixtures/` or `testdata/` are skipped
 - Terraform modules, with templates, `.tftest.hcl` tests, variable values, and
   local module interfaces
+- Pulumi Node.js projects from `Pulumi.yaml` or `Pulumi.yml`, with their local
+  TypeScript or JavaScript program and nested project ownership. Mapping reads
+  literal `runtime` and `main` metadata, omits stack settings and local state,
+  and runs no Pulumi commands.
 
 The default mapper does not call a model. It uses repo conventions and cheap
 filesystem walks, skips symlinked directories, and excludes common generated

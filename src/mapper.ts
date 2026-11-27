@@ -18,6 +18,7 @@ import { mavenSeeds } from "./mappers/maven.js";
 import { nextSeeds } from "./mappers/next.js";
 import { nodeRouteSeeds } from "./mappers/node-routes.js";
 import { nodeSeeds, packageLessSourceSeeds } from "./mappers/node.js";
+import { pulumiSeeds } from "./mappers/pulumi.js";
 import { pythonSeeds } from "./mappers/python.js";
 import { reactSeeds } from "./mappers/react.js";
 import { createMapperContext } from "./mappers/context.js";
@@ -77,6 +78,7 @@ const featureMappers: FeatureMapper[] = [
   { name: "maven", map: mavenSeeds },
   { name: "laravel", map: laravelSeeds },
   { name: "terraform", map: terraformSeeds },
+  { name: "pulumi", map: pulumiSeeds },
   { name: "sql-migrations", map: sqlMigrationSeeds },
   { name: "rego", map: regoSeeds },
   { name: "config", map: configSeeds },

@@ -21,6 +21,7 @@ import { ProjectRecord, ProjectCommands } from "./types.js";
 
 type PackageJson = {
   name?: unknown;
+  main?: unknown;
   scripts?: unknown;
   dependencies?: unknown;
   devDependencies?: unknown;
