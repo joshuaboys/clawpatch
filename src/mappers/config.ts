@@ -1,6 +1,7 @@
 import { open, readFile, readdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { pathExists } from "../fs.js";
+import { declaredEntrySeeds } from "./declared-entries.js";
 import {
   foreignDirectoryPattern,
   isSampleProjectPath,
@@ -66,11 +67,8 @@ export async function configSeeds(root: string): Promise<FeatureSeed[]> {
       addAutomation(automationSeed(file));
     }
   }
-  for (const file of await walk(
-    root,
-    [""],
-    (path) => shouldSkip(path) || isSampleProjectPath(path),
-  )) {
+  const files = await walk(root, [""], (path) => shouldSkip(path) || isSampleProjectPath(path));
+  for (const file of files) {
     if (isWorkflowTemplatePath(file) && (await looksLikeWorkflow(join(root, file)))) {
       addAutomation(automationSeed(file));
     }
@@ -86,6 +84,10 @@ export async function configSeeds(root: string): Promise<FeatureSeed[]> {
         addAutomation(reviewToolingSeed(file, "DeepSec review tooling", "deepsec-tooling"));
       } else if (isReviewPolicy(file)) {
         addAutomation(reviewToolingSeed(file, "Review policy", "review-policy-config"));
+      } else if (/^\.github\/winget\/(?:defaultLocale|installer|version)\.ya?ml$/u.test(file)) {
+        addAutomation(reviewToolingSeed(file, "WinGet release manifest", "winget-manifest"));
+      } else if (/^(?:[\w.-]+-)?openapi\.(?:ya?ml|json)$/iu.test(basename(file))) {
+        addAutomation(reviewToolingSeed(file, "OpenAPI contract", "openapi-contract"));
       } else if (/^docusaurus\.config\.[cm]?[jt]s$/u.test(basename(file))) {
         addAutomation(reviewToolingSeed(file, "Docusaurus config", "docusaurus-config"));
       }
@@ -96,6 +98,12 @@ export async function configSeeds(root: string): Promise<FeatureSeed[]> {
     ...[...automationFiles.values()].toSorted((left, right) =>
       left.entryPath < right.entryPath ? -1 : 1,
     ),
+    ...(await declaredEntrySeeds(
+      root,
+      files.filter(
+        (file) => !foreignDirectoryPattern.test(file) && !file.startsWith("tools/experiments/"),
+      ),
+    )),
   ];
 }
 

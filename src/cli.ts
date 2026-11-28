@@ -135,6 +135,7 @@ const commandSpecs = {
   map: {
     flags: [
       "dryRun",
+      "coverage",
       "source",
       "provider",
       "model",
@@ -332,6 +333,12 @@ const optionSpecs: Record<string, OptionSpec> = {
     kind: "value",
     target: "command",
     help: "  --link-http <caller:backend>  opt-in HTTP candidate context between directory roots",
+  },
+  coverage: {
+    name: "coverage",
+    kind: "boolean",
+    target: "command",
+    help: "  --coverage  include per-path mapping coverage",
   },
   source: {
     name: "source",

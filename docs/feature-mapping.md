@@ -10,6 +10,7 @@ description: "How clawpatch maps repositories into reviewable feature slices"
 ```bash
 clawpatch map
 clawpatch map --dry-run
+clawpatch map --dry-run --source heuristic --coverage --json
 clawpatch map --source auto
 clawpatch map --source agent --provider codex
 ```
@@ -92,6 +93,8 @@ Supported deterministic mappers today:
   the repository root, plus scripts under `infra/` and `infrastructure/`
 - Cloudflare Workers deployment config in `wrangler.toml`, `wrangler.json`, and
   `wrangler.jsonc`
+- `index.html` local script references, local JavaScript plugins declared in
+  Oxlint JSON configs, OpenAPI contracts, and `.github/winget/` release manifests
 - repository review policy files for anvil, Semgrep, CodeQL, Regal, and Oxlint,
   local DeepSec config and matcher source, and Docusaurus configuration
 - Claude harness scripts in `.claude/hooks/`, `.claude/workflows/`, and
@@ -119,6 +122,15 @@ filesystem walks, skips symlinked directories, and excludes common generated
 folders. `map` emits progress to stderr unless `--quiet` is set, including
 deterministic mapper start/done events, agent mapper decisions, write progress,
 and elapsed time. JSON output stays on stdout.
+
+With `--coverage`, the human output shows counts. JSON includes one entry per inventory path and counts
+for `owned`, `context-only`, `excluded`, and `unmapped`. It uses tracked and
+non-ignored untracked Git paths when available. Entries with feature references
+identify their features. Exclusions name the reason, including configured scope,
+symlinks, fixture paths and byte-identical mirrored skill copies. An identical
+copy points to its canonical path, whose own entry records its coverage status.
+The coverage report also considers `.sql`, `.rego`, `.jsonc`, and `.mjs`, among
+other review formats. The agent mapper's existing source heuristic is unchanged.
 
 When deterministic mapping is too shallow, `clawpatch map --source auto` can ask
 the configured provider to split the repository into reviewable feature slices.

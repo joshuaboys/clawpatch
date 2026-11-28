@@ -8,6 +8,7 @@ import { nowIso, writeJson } from "./fs.js";
 import { discoverGit } from "./git.js";
 import { mapWithSource } from "./agent-mapper.js";
 import { mapFeatures } from "./mapper.js";
+import { mapCoverage } from "./map-coverage.js";
 import { findHttpRelations } from "./http-relations.js";
 import { emitProgress } from "./progress.js";
 import { providerByName } from "./provider.js";
@@ -119,6 +120,20 @@ export async function mapCommand(
       ? {}
       : { http: await findHttpRelations(loaded.root, result.features, linkHttp, filters) };
   const activeFeatureIds = new Set(result.features.map((feature) => feature.featureId));
+  const coverageReport =
+    flags["coverage"] === true
+      ? await mapCoverage(loaded.root, result.features, filters)
+      : undefined;
+  const coverage =
+    coverageReport === undefined
+      ? {}
+      : {
+          coverage: context.options.json
+            ? coverageReport
+            : Object.entries(coverageReport.counts)
+                .map(([status, count]) => `${count} ${status}`)
+                .join(", "),
+        };
   if (flags["dryRun"] === true) {
     emitProgress(context, "map", "done", {
       features: result.features.length,
@@ -127,6 +142,7 @@ export async function mapCommand(
     });
     return {
       ...http,
+      ...coverage,
       dryRun: true,
       features: result.features.length,
       new: result.created,
@@ -160,6 +176,7 @@ export async function mapCommand(
   });
   return {
     ...http,
+    ...coverage,
     features: result.features.length,
     new: result.created,
     changed: result.changed,

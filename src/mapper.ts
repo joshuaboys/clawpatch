@@ -8,6 +8,7 @@ import {
 import { cCppSeeds, shouldSkipCOrCppPath } from "./mappers/c-cpp.js";
 import { configSeeds } from "./mappers/config.js";
 import { dartSeeds } from "./mappers/dart.js";
+import { declaredEntrySources } from "./mappers/declared-entries.js";
 import { dotnetSeeds, shouldSkipDotnetPath } from "./mappers/dotnet.js";
 import { elixirSeeds } from "./mappers/elixir.js";
 import { goSeeds } from "./mappers/go.js";
@@ -339,10 +340,22 @@ async function collectSeeds(
       return seeds;
     }),
   );
-  const seeds = groups.flat();
+  const allSeeds = groups.flat();
+  const seeds = allSeeds.filter((seed) => !declaredEntrySources.has(seed.source));
   // Fill only ownership gaps after all conventional and framework mappers have run.
   if (await runNodeMappers) {
     seeds.push(...(await packageLessSourceSeeds(root, context, seeds)));
+  }
+  const ownedPaths = new Set(
+    seeds.flatMap((seed) =>
+      (seed.ownedFiles ?? [{ path: seed.entryPath }]).map(({ path }) => path),
+    ),
+  );
+  for (const seed of allSeeds) {
+    if (declaredEntrySources.has(seed.source) && !ownedPaths.has(seed.entryPath)) {
+      seeds.push(seed);
+      ownedPaths.add(seed.entryPath);
+    }
   }
   return dedupeFeatureSeeds(seeds);
 }

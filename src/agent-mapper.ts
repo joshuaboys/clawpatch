@@ -402,6 +402,15 @@ async function repoInventory(
 }
 
 async function gitInventoryFiles(root: string): Promise<string[] | null> {
+  const paths = await gitInventoryPaths(root);
+  if (paths === null) return null;
+  const existing = await Promise.all(
+    paths.map(async (path) => ((await pathExists(join(root, path))) ? path : null)),
+  );
+  return existing.filter((path): path is string => path !== null);
+}
+
+export async function gitInventoryPaths(root: string): Promise<string[] | null> {
   const result = await runCommandArgs(
     "git",
     ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -412,16 +421,12 @@ async function gitInventoryFiles(root: string): Promise<string[] | null> {
   if (result.exitCode !== 0) {
     return null;
   }
-  const paths = uniqueStrings(
+  return uniqueStrings(
     result.stdout
       .split("\0")
       .map((path) => normalize(path).replace(/\\/gu, "/"))
       .filter(isInventoryPath),
   );
-  const existing = await Promise.all(
-    paths.map(async (path) => ((await pathExists(join(root, path))) ? path : null)),
-  );
-  return existing.filter((path): path is string => path !== null);
 }
 
 function isInventoryPath(path: string): boolean {
@@ -498,7 +503,7 @@ function inventorySummary(inventory: RepoInventory): RepoInventorySummary {
   return { files, sourceFiles, testFiles, ownedSourceFiles, sourceCoverage, weak, weakReason };
 }
 
-function isSourceFile(path: string): boolean {
+export function isSourceFile(path: string): boolean {
   const ext = /\.[^.]+$/u.exec(path)?.[0]?.toLowerCase();
   return ext !== undefined && sourceExtensions.has(ext);
 }
@@ -508,7 +513,7 @@ function isManifestFile(path: string): boolean {
   return manifestNames.has(name) || /\.(?:sln|slnx|csproj|fsproj|vbproj)$/iu.test(name);
 }
 
-function isTestFile(path: string): boolean {
+export function isTestFile(path: string): boolean {
   return /(^|\/)(test|tests|__tests__)(\/|$)|(?:^|[._-])(?:test|spec)\.[^/]+$/iu.test(path);
 }
 
