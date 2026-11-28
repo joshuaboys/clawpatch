@@ -116,4 +116,34 @@ describe("config mapper automation coverage", () => {
     expect(entries.get(".github/workflows/ci.yml")?.title).toBe("Shell/workflow config ci.yml");
     expect(entries.get("scripts/release.sh")?.title).toBe("Shell/workflow config release.sh");
   });
+
+  it("maps infrastructure scripts and Wrangler configs while skipping fixtures and vendored copies", async () => {
+    const root = await fixtureRoot("clawpatch-config-deployment-");
+    await writeFixture(root, "infra/jobs/active-version.sh", "#!/bin/sh\n");
+    await writeFixture(root, "infrastructure/scripts/deploy.ps1", "Write-Host deploy\n");
+    await writeFixture(root, "infra/fixtures/example.sh", "#!/bin/sh\n");
+    await writeFixture(root, "infra/vendor/install.sh", "#!/bin/sh\n");
+    await writeFixture(root, "infra/team/wrangler.jsonc", '{ "name": "team" }');
+    await writeFixture(root, "apps/web/wrangler.toml", 'name = "web"\n');
+    await writeFixture(root, "wrangler.json", '{ "name": "root" }');
+    await writeFixture(root, "vendor/tool/wrangler.toml", 'name = "vendor"\n');
+    await writeFixture(root, "fixtures/wrangler.jsonc", "{}");
+
+    const project = await detectProject(root);
+    const { features } = await mapFeatures(root, project, []);
+    const deployment = features.filter((feature) => feature.source === "wrangler-config");
+    expect(deployment.flatMap((feature) => feature.ownedFiles.map(({ path }) => path))).toEqual([
+      "apps/web/wrangler.toml",
+      "infra/team/wrangler.jsonc",
+      "wrangler.json",
+    ]);
+    for (const feature of deployment) {
+      expect(feature).toMatchObject({ kind: "infra", tests: [], entrypoints: [{ command: null }] });
+    }
+    const automation = features.filter((feature) => feature.source === "shell-workflow-heuristic");
+    expect(automation.flatMap((feature) => feature.ownedFiles.map(({ path }) => path))).toEqual([
+      "infra/jobs/active-version.sh",
+      "infrastructure/scripts/deploy.ps1",
+    ]);
+  });
 });

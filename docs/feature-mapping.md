@@ -39,7 +39,8 @@ Supported deterministic mappers today:
 - bounded Node/TypeScript source groups under `src/`, `lib/`, `app/`,
   `pages/`, `scripts/`, `server/`, and `api/`, plus top-level frontend folders
   such as `components/`, `hooks/`, `providers/`, `features/`, `services/`, and
-  `i18n/`, with oversized flat directories split by repeated filename families
+  `i18n/`, email components under `emails/`, and code under `worker/` and
+  `workers/`, with oversized flat directories split by repeated filename families
 - React Router `<Route path element>` declarations and React components in
   root or nested frontend packages such as `frontend/`, `client/`, `web/`,
   workspaces, and packages under `apps/` or `packages/`
@@ -62,7 +63,8 @@ Supported deterministic mappers today:
   `main.rs` / bin files stay on command and library features),
   including standalone crates nested below a non-Rust repository root; Cargo
   build scripts with the modules they declare, and path dependencies inside the
-  workspace directory, which Cargo treats as members whether listed or not
+  workspace directory, which Cargo treats as members whether listed or not.
+  Package-level `benches/` and `examples/` use bounded source groups
 - Dart and Flutter packages from `pubspec.yaml` at the root or nested in a
   monorepo, including Flutter app entrypoints, `bin/` commands, bounded `lib/`
   source groups, and `test/`, `integration_test/`, and `test_driver/` suites;
@@ -86,7 +88,9 @@ Supported deterministic mappers today:
   a root `action.yml`), and workflow templates in `templates/` or
   `workflow-templates/` folders
 - shell and PowerShell scripts under `scripts/`, `bin/`, `.github/actions/`, and
-  the repository root
+  the repository root, plus scripts under `infra/` and `infrastructure/`
+- Cloudflare Workers deployment config in `wrangler.toml`, `wrangler.json`, and
+  `wrangler.jsonc`
 - SQL migrations in `migrations/` or `migrate/` folders, Flyway `V1__name.sql`
   files, and Drizzle `drizzle/0001_name.sql` files, one feature per migration, with
   a neighbouring `schema.sql` or `structure.sql` as its own feature; each migration

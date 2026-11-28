@@ -67,8 +67,8 @@ export async function rustSeeds(root: string): Promise<FeatureSeed[]> {
       );
     }
     seeds.push(
-      ...(await rustSourceGroupSeeds(root, {
-        sourceRoot: "src",
+      ...(await rustPackageSourceGroups(root, {
+        dir: "",
         packageName,
         manifestPath: "Cargo.toml",
         testCommand: rustTestCommand,
@@ -125,8 +125,8 @@ async function rustMemberSeeds(root: string, member: RustMemberDir): Promise<Fea
     );
   }
   seeds.push(
-    ...(await rustSourceGroupSeeds(root, {
-      sourceRoot: `${memberDir}/src`,
+    ...(await rustPackageSourceGroups(root, {
+      dir: memberDir,
       packageName: memberName,
       manifestPath: `${memberDir}/Cargo.toml`,
       testCommand: member.testCommand,
@@ -230,22 +230,39 @@ async function rustBuildSupportFiles(
 }
 
 type RustSourceGroupOptions = {
-  sourceRoot: string;
+  dir: string;
   packageName: string;
   manifestPath: string;
   testCommand: string | null;
 };
 
-async function rustSourceGroupSeeds(
+async function rustPackageSourceGroups(
   root: string,
   options: RustSourceGroupOptions,
 ): Promise<FeatureSeed[]> {
-  const { sourceRoot, packageName, manifestPath, testCommand } = options;
+  const surfaces = ["src", "benches", "examples"] as const;
+  return (
+    await Promise.all(surfaces.map((surface) => rustSourceGroupSeeds(root, options, surface)))
+  ).flat();
+}
+
+async function rustSourceGroupSeeds(
+  root: string,
+  options: RustSourceGroupOptions,
+  surface: "src" | "benches" | "examples",
+): Promise<FeatureSeed[]> {
+  const { dir, packageName, manifestPath, testCommand } = options;
+  const sourceRoot = posix.join(dir, surface);
+  const isPackageSource = surface === "src";
   if (!(await isSafeDirectory(root, join(root, sourceRoot)))) {
     return [];
   }
   const files = (await walk(root, [sourceRoot])).filter(
-    (path) => isRustSourceFile(path) && !isRustPackageEntrypoint(path, sourceRoot),
+    (path) =>
+      isRustSourceFile(path) &&
+      (isPackageSource
+        ? !isRustPackageEntrypoint(path, sourceRoot)
+        : !isSampleProjectPath(path) && !foreignDirectoryPattern.test(path)),
   );
   if (files.length === 0) {
     return [];
@@ -253,15 +270,16 @@ async function rustSourceGroupSeeds(
 
   const contextFiles = await rustManifestContextFiles(root, manifestPath);
   const seeds: FeatureSeed[] = [];
+  const label = isPackageSource ? "source" : surface === "benches" ? "benchmark" : "example";
   for (const group of partitionFileGroups(sourceRoot, files, sourceGroupMaxOwnedFiles)) {
     seeds.push({
-      title: `Rust source ${group.label}`,
+      title: `Rust ${label} ${group.label}`,
       summary:
         group.files.length === 1
-          ? `Rust source file ${group.files[0]}.`
-          : `Rust source group ${group.label} with ${group.files.length} files.`,
+          ? `Rust ${label} file ${group.files[0]}.`
+          : `Rust ${label} group ${group.label} with ${group.files.length} files.`,
       kind: packageKind(`${packageName} ${group.label}`),
-      source: "rust-source-group",
+      source: `rust-${label}-group`,
       confidence: "medium",
       entryPath: manifestPath,
       identityKey: group.label,
@@ -273,9 +291,9 @@ async function rustSourceGroupSeeds(
         reason: `source group ${group.label}`,
       })),
       contextFiles,
-      tags: ["rust", "source-group"],
+      tags: ["rust", `${label}-group`],
       trustBoundaries: packageTrustBoundaries(`${packageName} ${group.label}`),
-      testCommand,
+      testCommand: isPackageSource ? testCommand : null,
       skipNearbyTests: true,
     });
   }

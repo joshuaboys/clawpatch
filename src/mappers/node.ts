@@ -65,6 +65,9 @@ const sourceDirectories = [
   "utils",
   "i18n",
   "content",
+  "emails",
+  "worker",
+  "workers",
 ] as const;
 const testDirectories = ["test", "tests", "__tests__"] as const;
 const sourceGroupMaxOwnedFiles = 12;

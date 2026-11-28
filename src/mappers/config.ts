@@ -1,7 +1,7 @@
 import { open, readFile, readdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { pathExists } from "../fs.js";
-import { isSampleProjectPath, shouldSkip, walk } from "./shared.js";
+import { foreignDirectoryPattern, isSampleProjectPath, shouldSkip, walk } from "./shared.js";
 import { FeatureSeed } from "./types.js";
 
 export async function configSeeds(root: string): Promise<FeatureSeed[]> {
@@ -60,8 +60,21 @@ export async function configSeeds(root: string): Promise<FeatureSeed[]> {
       addAutomation(automationSeed(file));
     }
   }
-  for (const file of await workflowTemplateFiles(root)) {
-    addAutomation(automationSeed(file));
+  for (const file of await walk(
+    root,
+    [""],
+    (path) => shouldSkip(path) || isSampleProjectPath(path),
+  )) {
+    if (isWorkflowTemplatePath(file) && (await looksLikeWorkflow(join(root, file)))) {
+      addAutomation(automationSeed(file));
+    }
+    if (!foreignDirectoryPattern.test(file)) {
+      if (/^wrangler\.(?:toml|jsonc?)$/u.test(basename(file))) {
+        addAutomation(workerDeploymentSeed(file));
+      } else if (/^(?:infra|infrastructure)\//u.test(file) && isScriptPath(file)) {
+        addAutomation(automationSeed(file));
+      }
+    }
   }
   return [
     ...seeds,
@@ -73,6 +86,23 @@ export async function configSeeds(root: string): Promise<FeatureSeed[]> {
 
 const automationDirectories = [".github/workflows", ".github/actions", "scripts", "bin"];
 const maxWorkflowTemplateBytes = 256_000;
+
+function workerDeploymentSeed(file: string): FeatureSeed {
+  return {
+    title: `Cloudflare Worker deployment ${file}`,
+    summary: `Cloudflare Worker deployment configuration and bindings in ${file}.`,
+    kind: "infra",
+    source: "wrangler-config",
+    confidence: "high",
+    entryPath: file,
+    symbol: null,
+    route: null,
+    command: null,
+    tags: ["config", "cloudflare", "deployment"],
+    trustBoundaries: ["network", "permissions"],
+    skipNearbyTests: true,
+  };
+}
 
 function automationSeed(file: string): FeatureSeed {
   const base = {
@@ -119,19 +149,6 @@ async function rootAutomationFiles(root: string): Promise<string[]> {
     .filter((entry) => entry.isFile())
     .map((entry) => entry.name)
     .filter((name) => isScriptPath(name) || isActionDefinition(name));
-}
-
-async function workflowTemplateFiles(root: string): Promise<string[]> {
-  const candidates = (
-    await walk(root, [""], (path) => shouldSkip(path) || isSampleProjectPath(path))
-  ).filter(isWorkflowTemplatePath);
-  const templates: string[] = [];
-  for (const file of candidates) {
-    if (await looksLikeWorkflow(join(root, file))) {
-      templates.push(file);
-    }
-  }
-  return templates;
 }
 
 async function looksLikeWorkflow(path: string): Promise<boolean> {

@@ -4,12 +4,51 @@ import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { writeFixture } from "../test-helpers.js";
 
 async function createTempDir() {
   return await mkdtemp(join(tmpdir(), "clawpatch-rust-test-"));
 }
 
 describe("Rust Mapper", () => {
+  it("maps bounded benchmark and example source groups for root and workspace crates", async () => {
+    const root = await createTempDir();
+    await writeFixture(
+      root,
+      "Cargo.toml",
+      '[package]\nname = "root"\n[workspace]\nmembers = ["crates/member"]\n',
+    );
+    await writeFixture(root, "src/lib.rs", "pub fn root() {}\n");
+    await writeFixture(root, "benches/support/helpers.rs", "pub fn helper() {}\n");
+    await writeFixture(root, "benches/fixtures/sample.rs", "fn main() {}\n");
+    await writeFixture(root, "examples/show/main.rs", "fn main() {}\n");
+    await writeFixture(root, "examples/show/view.rs", "pub fn view() {}\n");
+    await writeFixture(root, "crates/member/Cargo.toml", '[package]\nname = "member"\n');
+    await writeFixture(root, "crates/member/src/lib.rs", "pub fn member() {}\n");
+    const memberBenchFiles = Array.from(
+      { length: 13 },
+      (_, index) => `crates/member/benches/group/sample${index}.rs`,
+    );
+    for (const path of memberBenchFiles) await writeFixture(root, path, "fn main() {}\n");
+
+    const seeds = await rustSeeds(root);
+    const benches = seeds.filter((seed) => seed.source === "rust-benchmark-group");
+    const examples = seeds.filter((seed) => seed.source === "rust-example-group");
+    expect(
+      benches.flatMap((seed) => seed.ownedFiles?.map(({ path }) => path) ?? []).toSorted(),
+    ).toEqual(["benches/support/helpers.rs", ...memberBenchFiles].toSorted());
+    expect(examples.flatMap((seed) => seed.ownedFiles?.map(({ path }) => path) ?? [])).toEqual([
+      "examples/show/main.rs",
+      "examples/show/view.rs",
+    ]);
+    for (const seed of [...benches, ...examples]) {
+      expect(seed.ownedFiles?.length).toBeLessThanOrEqual(12);
+      expect(seed.contextFiles?.map(({ path }) => path)).toEqual([seed.entryPath]);
+      expect(seed.testCommand).toBeNull();
+    }
+    expect(seeds.filter((seed) => seed.source === "rust-library")).toHaveLength(2);
+  });
+
   it("populates contextFiles for a basic binary crate", async () => {
     const root = await createTempDir();
     await mkdir(join(root, "src"), { recursive: true });
