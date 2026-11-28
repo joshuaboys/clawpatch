@@ -1,7 +1,13 @@
 import { open, readFile, readdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { pathExists } from "../fs.js";
-import { foreignDirectoryPattern, isSampleProjectPath, shouldSkip, walk } from "./shared.js";
+import {
+  foreignDirectoryPattern,
+  isSampleProjectPath,
+  shouldSkip,
+  testPathPattern,
+  walk,
+} from "./shared.js";
 import { FeatureSeed } from "./types.js";
 
 export async function configSeeds(root: string): Promise<FeatureSeed[]> {
@@ -68,11 +74,20 @@ export async function configSeeds(root: string): Promise<FeatureSeed[]> {
     if (isWorkflowTemplatePath(file) && (await looksLikeWorkflow(join(root, file)))) {
       addAutomation(automationSeed(file));
     }
+    if (isHarnessProgram(file)) {
+      addAutomation(reviewToolingSeed(file, "Harness automation", "harness-automation"));
+    }
     if (!foreignDirectoryPattern.test(file)) {
       if (/^wrangler\.(?:toml|jsonc?)$/u.test(basename(file))) {
         addAutomation(workerDeploymentSeed(file));
-      } else if (/^(?:infra|infrastructure)\//u.test(file) && isScriptPath(file)) {
+      } else if (isReleaseAutomation(file)) {
         addAutomation(automationSeed(file));
+      } else if (isDeepSecProgram(file)) {
+        addAutomation(reviewToolingSeed(file, "DeepSec review tooling", "deepsec-tooling"));
+      } else if (isReviewPolicy(file)) {
+        addAutomation(reviewToolingSeed(file, "Review policy", "review-policy-config"));
+      } else if (/^docusaurus\.config\.[cm]?[jt]s$/u.test(basename(file))) {
+        addAutomation(reviewToolingSeed(file, "Docusaurus config", "docusaurus-config"));
       }
     }
   }
@@ -86,6 +101,74 @@ export async function configSeeds(root: string): Promise<FeatureSeed[]> {
 
 const automationDirectories = [".github/workflows", ".github/actions", "scripts", "bin"];
 const maxWorkflowTemplateBytes = 256_000;
+
+const reviewPolicyFiles = new Set([
+  ".anvil.yaml",
+  ".anvil.yml",
+  ".oxlintrc.json",
+  ".regal/config.yaml",
+  ".regal/config.yml",
+  ".semgrep.yaml",
+  ".semgrep.yml",
+  ".trivyignore.yaml",
+  "dev-loop.policy.yaml",
+]);
+
+function isReviewPolicy(file: string): boolean {
+  return reviewPolicyFiles.has(file) || /^\.(?:semgrep|github\/codeql)\/.+\.ya?ml$/u.test(file);
+}
+
+function isReleaseAutomation(file: string): boolean {
+  return (
+    (/^(?:infra|infrastructure|tools\/(?:scripts|test-harness)|crates\/[^/]+\/shell)\//u.test(
+      file,
+    ) &&
+      isScriptPath(file)) ||
+    /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/u.test(file)
+  );
+}
+
+function isDeepSecProgram(file: string): boolean {
+  return (
+    /^\.deepsec\/(?:deepsec\.config|matchers\/.+)\.[cm]?[jt]s$/u.test(file) &&
+    isMaintainedToolSource(file)
+  );
+}
+
+function isHarnessProgram(file: string): boolean {
+  return (
+    /^\.claude\/(?:hooks|workflows|council)\//u.test(file) &&
+    !foreignDirectoryPattern.test(file.slice(".claude/".length)) &&
+    isMaintainedToolSource(file) &&
+    (isScriptPath(file) || /\.(?:[cm]?[jt]s|py)$/u.test(file))
+  );
+}
+
+function isMaintainedToolSource(file: string): boolean {
+  return (
+    !testPathPattern.test(file) &&
+    !/\.d\.[cm]?ts$|(?:^|\/)(?:generated|__generated__)(?:\/|$)|(?:^|\/)generated-[^/]+$|(?:^|\/)[^/]*(?:generated|\.gen)\.[^.]+$/iu.test(
+      file,
+    )
+  );
+}
+
+function reviewToolingSeed(file: string, label: string, source: string): FeatureSeed {
+  return {
+    title: `${label} ${file}`,
+    summary: `${label} in ${file}.`,
+    kind: "config",
+    source,
+    confidence: "high",
+    entryPath: file,
+    symbol: null,
+    route: null,
+    command: null,
+    tags: ["config", source],
+    trustBoundaries: ["filesystem", "process-exec"],
+    skipNearbyTests: true,
+  };
+}
 
 function workerDeploymentSeed(file: string): FeatureSeed {
   return {

@@ -40,7 +40,8 @@ Supported deterministic mappers today:
   `pages/`, `scripts/`, `server/`, and `api/`, plus top-level frontend folders
   such as `components/`, `hooks/`, `providers/`, `features/`, `services/`, and
   `i18n/`, email components under `emails/`, and code under `worker/` and
-  `workers/`, with oversized flat directories split by repeated filename families
+  `workers/`, `sidebars/`, and `rules/`, with oversized flat directories split
+  by repeated filename families
 - React Router `<Route path element>` declarations and React components in
   root or nested frontend packages such as `frontend/`, `client/`, `web/`,
   workspaces, and packages under `apps/` or `packages/`
@@ -91,6 +92,11 @@ Supported deterministic mappers today:
   the repository root, plus scripts under `infra/` and `infrastructure/`
 - Cloudflare Workers deployment config in `wrangler.toml`, `wrangler.json`, and
   `wrangler.jsonc`
+- repository review policy files for anvil, Semgrep, CodeQL, Regal, and Oxlint,
+  local DeepSec config and matcher source, and Docusaurus configuration
+- Claude harness scripts in `.claude/hooks/`, `.claude/workflows/`, and
+  `.claude/council/`, nested GitHub workflows, and shell scripts in tool and
+  crate automation directories
 - SQL migrations in `migrations/` or `migrate/` folders, Flyway `V1__name.sql`
   files, and Drizzle `drizzle/0001_name.sql` files, one feature per migration, with
   a neighbouring `schema.sql` or `structure.sql` as its own feature; each migration

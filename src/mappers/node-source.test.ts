@@ -13,6 +13,9 @@ it("owns email components and Worker sources under a workspace package", async (
   await writeFixture(root, "apps/web/worker/worker.js", "export default {};\n");
   await writeFixture(root, "apps/web/workers/jobs.ts", "export default {};\n");
   await writeFixture(root, "apps/web/workers/dist/generated.ts", "export {};\n");
+  await writeFixture(root, "apps/web/sidebars/user-guide.ts", "export {};\n");
+  await writeFixture(root, "apps/web/rules/imports.js", "export default {};\n");
+  await writeFixture(root, "apps/web/rules/fixtures/sample.js", "export {};\n");
 
   const project = await detectProject(root);
   const { features } = await mapFeatures(root, project, []);
@@ -20,6 +23,8 @@ it("owns email components and Worker sources under a workspace package", async (
   const owned = groups.flatMap((group) => group.ownedFiles.map(({ path }) => path));
   expect(owned.toSorted()).toEqual([
     "apps/web/emails/invite.tsx",
+    "apps/web/rules/imports.js",
+    "apps/web/sidebars/user-guide.ts",
     "apps/web/src/index.ts",
     "apps/web/worker/worker.js",
     "apps/web/workers/jobs.ts",

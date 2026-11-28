@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { symlink } from "node:fs/promises";
+import { join } from "node:path";
 import { detectProject } from "../detect.js";
 import { mapFeatures } from "../mapper.js";
 import { fixtureRoot, writeFixture } from "../test-helpers.js";
@@ -29,6 +31,50 @@ async function mappedEntries(
 }
 
 describe("config mapper automation coverage", () => {
+  it("maps maintained review policies, scanner sources, and release and harness tooling", async () => {
+    const root = await fixtureRoot("clawpatch-config-review-tooling-");
+    const expected = new Map([
+      [".anvil.yaml", "review-policy-config"],
+      [".semgrep/rules.yml", "review-policy-config"],
+      [".github/codeql/config.yaml", "review-policy-config"],
+      [".deepsec/deepsec.config.ts", "deepsec-tooling"],
+      [".deepsec/matchers/custom.ts", "deepsec-tooling"],
+      [".claude/hooks/session-start.sh", "harness-automation"],
+      [".claude/workflows/check.js", "harness-automation"],
+      [".claude/council/check.sh", "harness-automation"],
+      ["tools/scripts/release.sh", "shell-workflow-heuristic"],
+      ["tools/test-harness/smoke/run.sh", "shell-workflow-heuristic"],
+      ["crates/runner/shell/runner.sh", "shell-workflow-heuristic"],
+      ["crates/runner/.github/workflows/release.yml", "shell-workflow-heuristic"],
+      ["apps/docs/docusaurus.config.ts", "docusaurus-config"],
+    ]);
+    const excluded = [
+      ".deepsec/.env",
+      ".deepsec/data/exports/output.js",
+      ".deepsec/matchers/generated-matchers.ts",
+      ".deepsec/matchers/fixtures/synthetic.ts",
+      ".deepsec/matchers/custom.test.ts",
+      ".claude/hooks/vendor/tool.sh",
+      ".claude/skills/example/scripts/mirror.sh",
+      ".agents/skills/example/scripts/mirror.sh",
+      "tools/experiments/release.sh",
+      "tools/scripts/fixtures/release.sh",
+      "vendor/docs/docusaurus.config.ts",
+    ];
+    for (const path of [...expected.keys(), ...excluded]) await writeFixture(root, path, "");
+    const external = await fixtureRoot("clawpatch-config-external-tooling-");
+    await writeFixture(external, "hook.sh", "#!/bin/sh\n");
+    await symlink(join(external, "hook.sh"), join(root, ".claude/hooks/external.sh"), "file");
+
+    const project = await detectProject(root);
+    const { features } = await mapFeatures(root, project, []);
+    expect(
+      new Map(features.map((feature) => [feature.entrypoints[0]?.path, feature.source])),
+    ).toEqual(expected);
+    expect(features.every((feature) => feature.entrypoints[0]?.command === null)).toBe(true);
+    expect(features.every((feature) => feature.tests.length === 0)).toBe(true);
+  });
+
   it("maps composite actions alongside workflows", async () => {
     const root = await fixtureRoot("clawpatch-config-actions-");
     await writeFixture(root, ".github/workflows/ci.yml", "on: push\njobs: {}\n");
